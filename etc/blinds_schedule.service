@@ -1,0 +1,11 @@
+[Unit]
+Description=Will start up the blinds schedule
+
+[Service]
+ExecStart=/home/mattellis/Documents/PiStuff/env/bin/python3.12 /home/mattellis/Documents/PiStuff/src/main.py
+Restart=always
+User=mattellis
+Type=simple
+
+[Install]
+WantedBy=multi-user.target
