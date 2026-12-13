@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from typing import Any, Callable
 from datetime import datetime, time, timedelta, date
 from dataclasses import dataclass, field
@@ -29,6 +30,7 @@ class Job:
     id_: int | None = None
     args: tuple[Any] = ()
     kwargs: dict[str, Any] | None = None
+    blind_command: str | None = None
 
     def _parse_time(self, time_str: str|time):
         if isinstance(time_str, time):
@@ -62,6 +64,7 @@ class Scheduler:
         self._jobs = []
         self._last_proc_id = -1
         self.dates_to_skip = set()
+        self.blind_action = None
 
     def _get_next_job(self, m_time: time | None = None) -> Job | None:
         """Get the next job to be run (default from now)"""
@@ -112,6 +115,14 @@ class Scheduler:
         assert run_datetime > current_datetime, "Something has gone wrong with the schedule. The next run datetime should always be more than that current datetime"
         return (run_datetime - current_datetime).total_seconds()
 
+    def _run_job(self, job: Job):
+        action = nullcontext(True)
+        if self.blind_action is not None and job.blind_command is not None:
+            action = self.blind_action(job.blind_command, job.runtime.isoformat(timespec='seconds'))
+        with action as allowed:
+            if allowed:
+                job.job(*job.args, **(job.kwargs or {}))
+
     def run(self):
         """Run the schedule"""
         while True:
@@ -127,8 +138,7 @@ class Scheduler:
             log.info(f"Sleeping for {sleep_time}s (next run at {runtime:%Y/%m/%d %H:%M:%S})")
             sleep(sleep_time)
 
-            kwargs = next_job.kwargs or {}
-            log.info(f"Running job {next_job} with args: {next_job.args} and kwargs: {kwargs}")
+            log.info(f"Checking scheduled job {next_job}")
             should_run_job = True
             if next_job.condition_func is not None:
                 try:
@@ -138,7 +148,7 @@ class Scheduler:
                     should_run_job = False
 
             if should_run_job:
-                next_job.job(*next_job.args, **kwargs)
+                self._run_job(next_job)
 
             sleep(1)  # make sure we don't get the same job twice
 

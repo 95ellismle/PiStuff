@@ -15,7 +15,6 @@ def both_blinds_down(config):
     logger.info('left down')
     config['pins']['down_left'].set_for_time()
     logger.info('right down')
-    breakpoint()
     config['pins']['down_right'].set_for_time()
 
 

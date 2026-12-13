@@ -3,6 +3,8 @@ import python_weather
 import asyncio
 import os
 from datetime import date, time, timedelta
+from functools import partial
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from typing import Callable
 import logging
@@ -15,6 +17,21 @@ if not os.environ.get('IS_DEV', False):
 from utils.schedule import Scheduler, Job, set_sun_lat_lon
 
 log = logging.getLogger(__name__)
+
+
+BLIND_COMMANDS = {
+    'both_blinds_up': 'up',
+    'both_blinds_down': 'down',
+    'both_blinds_freeze': 'freeze',
+}
+
+
+def _load_blind_action(directory):
+    directory = Path(directory).expanduser()
+    spec = spec_from_file_location('radioblinds_schedule_state', directory / 'utils' / 'schedule_state.py')
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return partial(module.scheduled_action, directory / 'schedule_state.json')
 
 
 def get_config(yaml_file: Path, schedule: Scheduler | None = None):
@@ -37,6 +54,9 @@ def get_config(yaml_file: Path, schedule: Scheduler | None = None):
     # Setup schedule
     if schedule:
         add_refresh_job = False
+        radio_blinds_dir = config.get('schedule', {}).get('radio_blinds_dir')
+        if radio_blinds_dir:
+            schedule.blind_action = _load_blind_action(radio_blinds_dir)
         skip_dates = set()
         if 'skip_dates' in config.get('schedule', []):
             skip_dates = set(config['schedule']['skip_dates'])
@@ -66,6 +86,7 @@ def get_config(yaml_file: Path, schedule: Scheduler | None = None):
                       runtime=job_details['runtime'],
                       condition_func=conditions.get_condition_func(job_details.get('conditions', None)),
                       job=job,
+                      blind_command=BLIND_COMMANDS.get(job_details['job']),
                       kwargs={'config': config})
             schedule.add_job(job)
 
